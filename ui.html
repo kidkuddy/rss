@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rss</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23e8640c'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2'%3E%3Cpath d='M3 8a5 5 0 0 1 5 5M3 4a9 9 0 0 1 9 9'/%3E%3C/g%3E%3Ccircle cx='4' cy='12' r='1.3' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f6f8, #14181d);
+    --ink: light-dark(#18212b, #e6ebf0);
+    --muted: light-dark(#566473, #96a3b1);
+    --line: light-dark(#d3dae1, #2c343d);
+    --accent: light-dark(#b84700, #ff9149);
+    --on-accent: light-dark(#fff, #1d1005);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; padding: 24px 24px 64px; max-width: 760px; min-height: 100vh;
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+  select, button { font: inherit; color: inherit; border-radius: 6px; cursor: pointer; }
+  select { padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); max-width: 100%; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  fieldset { display: flex; gap: 20px; margin: 0; padding: 0; border: 0; }
+  fieldset label { position: relative; padding: 8px 0; color: var(--muted); cursor: pointer; }
+  fieldset input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  fieldset label:has(:checked) { color: var(--ink); box-shadow: inset 0 -2px var(--accent); }
+  fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+
+  #error { color: var(--accent); margin: 16px 0 0; }
+  #error:empty { display: none; }
+  .meta { margin: 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .read-btn { border: 0; padding: 10px 18px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .read-btn:disabled { opacity: .5; cursor: default; }
+  .empty { margin-top: 18vh; color: var(--muted); font-size: 20px; }
+
+  .one { margin-top: 14vh; }
+  .one .text { margin: 12px 0 32px; font-size: clamp(21px, 3.4vw, 28px); line-height: 1.4; }
+  .one .actions { display: flex; align-items: center; gap: 20px; }
+
+  ol { list-style: none; margin: 32px 0 0; padding: 0; }
+  li { display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; align-items: start; padding: 16px 0; border-top: 1px solid var(--line); }
+  li.done .text { color: var(--muted); }
+  li .meta, li .text { grid-column: 1; }
+  li .read-btn { grid-column: 2; grid-row: 1 / span 2; padding: 6px 12px; font-size: 14px; }
+  .open { grid-column: 1; padding: 0; border: 0; background: none; text-align: left; }
+  .open .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .open:hover .text { color: var(--accent); }
+
+  dialog {
+    width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); padding: 0; overflow: auto;
+    background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  .card { padding: 24px; }
+  .card .text { margin: 12px 0 24px; font-size: 18px; }
+  .card .actions { display: flex; gap: 12px; justify-content: flex-end; }
+  .close-btn { padding: 10px 18px; background: none; border: 1px solid var(--line); }
+</style>
+
+<header>
+  <select id="ns" aria-label="Namespace"></select>
+  <fieldset id="view" aria-label="View">
+    <label><input type="radio" name="view" value="one">One at a time</label>
+    <label><input type="radio" name="view" value="history">History</label>
+  </fieldset>
+</header>
+<p id="error" role="alert"></p>
+<main id="main"></main>
+<dialog id="card" aria-label="Update"></dialog>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, ...kids) => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.append(...kids); // strings become text nodes, never HTML
+    return node;
+  };
+
+  // Namespace and view live in the URL, so a reload or bookmark keeps them.
+  const state = () => {
+    const h = new URLSearchParams(location.hash.slice(1));
+    return { ns: h.get('ns') || '', view: h.get('view') === 'history' ? 'history' : 'one' };
+  };
+  const go = change => { location.hash = new URLSearchParams({ ...state(), ...change }); };
+
+  let last = '', request = 0;
+
+  async function load() {
+    const mine = ++request, { ns, view } = state();
+    const q = new URLSearchParams(ns ? { ns } : {});
+    if (view === 'history') q.set('history', '1');
+    let body;
+    try {
+      const res = await fetch('/api?' + q);
+      body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+    } catch (e) {
+      if (mine === request) $('error').textContent =
+        e instanceof TypeError ? 'The server is not running. Start it with: rss ui' : e.message;
+      return;
+    }
+    if (mine !== request) return; // a newer request is on its way
+    $('error').textContent = '';
+    if (!ns && body.namespaces.length) {
+      const first = body.namespaces.find(n => n.unread) || body.namespaces[0];
+      return history.replaceState(null, '', '#' + new URLSearchParams({ ns: first.ns, view })), load();
+    }
+    const key = JSON.stringify([ns, view, body]);
+    if (key !== last) { last = key; render(ns, view, body); } // skip idle polls: keeps focus and selection
+  }
+
+  function render(ns, view, { namespaces, items }) {
+    const known = namespaces.some(n => n.ns === ns);
+    const all = known || !ns ? namespaces : [{ ns, unread: 0 }, ...namespaces];
+    $('ns').replaceChildren(...all.map(n => new Option(n.unread ? `${n.ns} (${n.unread})` : n.ns, n.ns, false, n.ns === ns)));
+    $('ns').hidden = !all.length;
+    document.querySelector(`[name=view][value=${view}]`).checked = true;
+    const unread = namespaces.find(n => n.ns === ns)?.unread || 0;
+    document.title = (unread ? `(${unread}) ` : '') + (ns || 'rss');
+
+    const active = document.activeElement;
+    const focused = !active?.closest('dialog') && active?.classList.contains('read-btn') && active.dataset.id;
+    if (!ns) $('main').replaceChildren(el('p', 'empty', 'No updates yet. Post one with: rss post my-project "hello"'));
+    else if (view === 'history') $('main').replaceChildren(
+      items.length ? el('ol', '', ...items.map(i => row(ns, i))) : el('p', 'empty', 'No updates in this namespace yet.'));
+    else $('main').replaceChildren(
+      items.length ? single(ns, items) : el('p', 'empty', 'Nothing unread.'));
+
+    if (focused) (document.querySelector(`.read-btn[data-id="${focused}"]`) || document.querySelector('.read-btn'))?.focus();
+  }
+
+  function meta(item) {
+    const when = new Date(item.created * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    return el('p', 'meta', [item.sender, when].filter(Boolean).join(', '));
+  }
+
+  function readButton(ns, item) {
+    const b = el('button', 'read-btn', 'Mark as read');
+    b.dataset.id = item.id;
+    b.onclick = async () => {
+      b.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch('/api/read?' + new URLSearchParams({ ns, id: item.id }), {
+          method: 'POST', headers: { 'X-Rss': '1' },
+        });
+        if (!res.ok) throw new Error((await res.json()).error);
+      } catch (e) {
+        $('error').textContent = 'Could not mark it as read: ' + e.message;
+        return;
+      } finally { b.removeAttribute('aria-busy'); }
+      $('card').close();
+      load();
+    };
+    return b;
+  }
+
+  function single(ns, items) {
+    const waiting = items.length - 1;
+    return el('article', 'one', meta(items[0]), el('p', 'text', items[0].text),
+      el('div', 'actions', readButton(ns, items[0]),
+        el('span', 'meta', waiting ? `${waiting} more waiting` : 'Last one')));
+  }
+
+  function row(ns, item) {
+    const open = el('button', 'open', el('span', 'text', item.text));
+    open.onclick = () => showCard(ns, item);
+    const li = el('li', item.read ? 'done' : '', meta(item), open);
+    if (!item.read) li.append(readButton(ns, item));
+    return li;
+  }
+
+  function showCard(ns, item) {
+    const close = el('button', 'close-btn', 'Close');
+    close.onclick = () => $('card').close();
+    const actions = el('div', 'actions', close);
+    if (!item.read) actions.append(readButton(ns, item));
+    $('card').replaceChildren(el('div', 'card', meta(item), el('p', 'text', item.text), actions));
+    $('card').showModal();
+  }
+
+  // The card fills the dialog, so a click on the dialog itself is a click outside the card.
+  $('card').onclick = e => { if (e.target === $('card')) $('card').close(); };
+  $('ns').onchange = e => go({ ns: e.target.value });
+  $('view').onchange = e => go({ view: e.target.value });
+  addEventListener('hashchange', load);
+  setInterval(load, 3000);
+  load();
+</script>
+</html>
