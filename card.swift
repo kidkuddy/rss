@@ -3,11 +3,17 @@
 import AppKit
 import SwiftUI
 
+struct Link: Decodable {
+    let label: String
+    let url: URL
+}
+
 struct Item: Decodable {
     let id: Int
     let sender: String
     let text: String
     let created: TimeInterval
+    let links: [Link]
 }
 
 /// Runs the rss next to this program.
@@ -56,6 +62,14 @@ struct Card: View {
                 ScrollView { text }
             }
             .frame(maxHeight: 360)
+            ForEach(item.links, id: \.url) { link in
+                // The card stays open, to mark the update as read after a look.
+                Button { NSWorkspace.shared.open(link.url) } label: {
+                    Label(link.label, systemImage: "arrow.up.right").lineLimit(1)
+                }
+                .controlSize(.large)
+                .help(link.url.absoluteString)
+            }
             if let error {
                 Text(verbatim: error).font(.callout).foregroundStyle(.red)
             }

@@ -43,6 +43,8 @@ rss ui shop                  # open the browser page; starts its server if neede
 
 An update is 500 characters at most. Longer ones are refused, not cut.
 
+Links in an update become buttons in the menu bar card and the browser, up to 3: "Open PR #12" for GitHub pull requests, "Open MR !12" for GitLab merge requests, and "Open example.com" for the rest.
+
 - **Menu bar:** shows the unread count and lists unread updates by namespace. Click one to open it as a card with a "Mark as Read" button. Refreshes every 10 seconds.
 - **Browser:** <http://localhost:7338>, with a switch between one update at a time and the full history. Only this Mac can reach it. Stop the server with `pkill -f "rss serve"`.
 
@@ -62,6 +64,7 @@ The server is built to use little memory, about 4 MB on macOS. It uses raw socke
 | `main.go` | commands and storage |
 | `server.go`, `ui.html` | browser page |
 | `bar.go`, `rss.10s.sh` | menu bar list |
+| `links.go` | links in updates |
 | `card.swift` | menu bar card, in SwiftUI |
 
 Run the tests with `go test -race ./...`.

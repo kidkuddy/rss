@@ -459,14 +459,25 @@ func namespaces(fn func(ns string, unread, total int)) error {
 	return nil
 }
 
-// writeItems streams updates as a JSON array, without decoding them or holding them in memory.
+// writeItems streams updates as a JSON array, without holding them in memory. It decodes only
+// those with a link in them.
 func writeItems(w io.Writer, r io.Reader, history bool) error {
 	sep := []byte("[")
 	_, err := eachLine(r, func(id int, _ int64, read bool, js []byte) error {
 		if read && !history {
 			return nil
 		}
-		_, err := fmt.Fprintf(w, `%s{"id":%d,"read":%t,%s`, sep, id, read, bytes.TrimPrefix(js, []byte("{")))
+		found := []byte("[]")
+		if bytes.Contains(js, []byte("://")) {
+			var it item
+			if err := json.Unmarshal(js, &it); err != nil {
+				return fmt.Errorf("#%d: %w", id, err)
+			}
+			if l := links(it.Text); l != nil {
+				found, _ = json.Marshal(l)
+			}
+		}
+		_, err := fmt.Fprintf(w, `%s{"id":%d,"read":%t,"links":%s,%s`, sep, id, read, found, bytes.TrimPrefix(js, []byte("{")))
 		sep = []byte(",\n")
 		return err
 	})
