@@ -59,6 +59,10 @@
   dialog::backdrop { background: rgb(0 0 0 / .5); }
   .card { padding: 24px; }
   .card .text { margin: 12px 0 24px; font-size: 18px; }
+  .links { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+  .links:empty { display: none; }
+  .links a { padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .links a:hover { border-color: var(--accent); }
   .card .actions { display: flex; gap: 12px; justify-content: flex-end; }
   .close-btn { padding: 10px 18px; background: none; border: 1px solid var(--line); }
 </style>
@@ -161,9 +165,17 @@
     return b;
   }
 
+  function links(item) {
+    return el('div', 'links', ...item.links.map(l => {
+      const a = el('a', '', l.label);
+      Object.assign(a, { href: l.url, title: l.url, target: '_blank', rel: 'noreferrer' });
+      return a;
+    }));
+  }
+
   function single(ns, items) {
     const waiting = items.length - 1;
-    return el('article', 'one', meta(items[0]), el('p', 'text', items[0].text),
+    return el('article', 'one', meta(items[0]), el('p', 'text', items[0].text), links(items[0]),
       el('div', 'actions', readButton(ns, items[0]),
         el('span', 'meta', waiting ? `${waiting} more waiting` : 'Last one')));
   }
@@ -181,7 +193,7 @@
     close.onclick = () => $('card').close();
     const actions = el('div', 'actions', close);
     if (!item.read) actions.append(readButton(ns, item));
-    $('card').replaceChildren(el('div', 'card', meta(item), el('p', 'text', item.text), actions));
+    $('card').replaceChildren(el('div', 'card', meta(item), el('p', 'text', item.text), links(item), actions));
     $('card').showModal();
   }
 

@@ -20,6 +20,8 @@ rss post <namespace> "Login tests pass. Starting on the password reset page." --
   folder name and tell them which one you used. `rss ns` lists the existing ones.
 - `--from` says which agent is talking. Several agents share a namespace, so always pass it.
 - 500 characters at most. A longer update is refused, not cut: shorten it and post again.
+- Put full URLs in the text (`https://...`). Each of the first 3 becomes a one-click button, such as
+  "Open PR #12". When an update is about a pull request, always include its link.
 - For text with quotes, `$` or backticks, use stdin:
 
 ```bash

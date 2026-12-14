@@ -221,3 +221,30 @@ func TestBar(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestLinks(t *testing.T) {
+	for text, want := range map[string]string{
+		"MR is up: https://gitlab.com/a/b/-/merge_requests/294":     "[{Open MR !294 https://gitlab.com/a/b/-/merge_requests/294}]",
+		"See (https://github.com/a/b/pull/12/files?x=1&y=2).":       "[{Open PR #12 https://github.com/a/b/pull/12/files?x=1&y=2}]",
+		"http://localhost:3000/x and http://localhost:3000/x":       "[{Open localhost http://localhost:3000/x}]",
+		"edit README.md, javascript:alert(1), file:///etc, http://": "[]",
+		"https://a.io https://b.io https://c.io https://d.io":       "[{Open a.io https://a.io} {Open b.io https://b.io} {Open c.io https://c.io}]",
+	} {
+		equal(t, links(text), want)
+	}
+
+	home = t.TempDir()
+	mustPost(t, "a", "no link")
+	mustPost(t, "a", "https://x.io/?a=1&b=2")
+	f, _ := open("a")
+	defer f.Close()
+	var out strings.Builder
+	if err := writeItems(&out, f, false); err != nil {
+		t.Fatal(err)
+	}
+	var got []struct{ Links []link }
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatal(err, out.String())
+	}
+	equal(t, got, "[{[]} {[{Open x.io https://x.io/?a=1&b=2}]}]")
+}
